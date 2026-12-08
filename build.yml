@@ -1,0 +1,78 @@
+name: Build FXA Tools APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.19.6'
+          channel: 'stable'
+          cache: true
+
+      # Generate Android folder in a SEPARATE temp directory
+      # then copy it into our workspace — never touches our source files
+      - name: Generate Android skeleton
+        run: |
+          flutter create \
+            --org com.mafia \
+            --project-name fxa_tools \
+            --platforms android \
+            /tmp/fxa_skeleton
+
+          cp -r /tmp/fxa_skeleton/android ./android
+          echo "✅ Android folder ready"
+
+      # Confirm our source files are present
+      - name: Verify source files
+        run: |
+          echo "--- pubspec.yaml ---"
+          cat pubspec.yaml
+          echo ""
+          echo "--- lib/main.dart (first 5 lines) ---"
+          head -5 lib/main.dart
+
+      # Add internet permission, fix app name, add url_launcher support
+      - name: Patch AndroidManifest
+        run: |
+          M="android/app/src/main/AndroidManifest.xml"
+
+          # Internet permission
+          sed -i 's|<manifest xmlns:android="http://schemas.android.com/apk/res/android">|<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET"/>|' "$M"
+
+          # App name
+          sed -i 's|android:label="[^"]*"|android:label="FXA Tools"|g' "$M"
+
+          # Queries for url_launcher (WhatsApp / Telegram links)
+          sed -i 's|</manifest>|    <queries>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>\n    </queries>\n</manifest>|' "$M"
+
+          echo "✅ Manifest patched"
+
+      - name: Get Flutter packages
+        run: flutter pub get
+
+      - name: Build APK
+        run: flutter build apk --release
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FXA-Tools-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
