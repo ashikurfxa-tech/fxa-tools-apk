@@ -30,7 +30,7 @@ void main() {
     const SystemUiOverlayStyle(
       statusBarColor: Colors.transparent,
       statusBarIconBrightness: Brightness.light,
-      navigationBarColor: kSurface,
+    
     ),
   );
   runApp(const FXAToolsApp());
