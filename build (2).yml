@@ -1,0 +1,65 @@
+name: Build FXA Tools APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+
+    steps:
+      # 1. Download your code from GitHub
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      # 2. Install Java (required for Android build)
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # 3. Install Flutter
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.19.6'
+          channel: 'stable'
+          cache: true
+
+      # 4. Create Flutter project skeleton (generates android/ folder with icons etc.)
+      - name: Create Flutter project skeleton
+        run: |
+          mkdir -p /tmp/fxa_backup/lib
+          cp pubspec.yaml /tmp/fxa_backup/pubspec.yaml
+          cp lib/main.dart /tmp/fxa_backup/lib/main.dart
+          flutter create --org com.mafia --project-name fxa_tools --platforms android .
+          cp /tmp/fxa_backup/pubspec.yaml pubspec.yaml
+          cp /tmp/fxa_backup/lib/main.dart lib/main.dart
+
+      # 5. Add internet permission + fix app name + url_launcher support
+      - name: Patch AndroidManifest
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          sed -i 's|<manifest xmlns:android="http://schemas.android.com/apk/res/android">|<manifest xmlns:android="http://schemas.android.com/apk/res/android">\n    <uses-permission android:name="android.permission.INTERNET"/>|' "$MANIFEST"
+          sed -i 's|android:label="[^"]*"|android:label="FXA Tools"|g' "$MANIFEST"
+          sed -i 's|</manifest>|    <queries>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="http"/></intent>\n    </queries>\n</manifest>|' "$MANIFEST"
+          echo "Manifest OK"
+
+      # 6. Install packages
+      - name: Get Flutter packages
+        run: flutter pub get
+
+      # 7. Build release APK
+      - name: Build APK
+        run: flutter build apk --release
+
+      # 8. Upload APK — download from Actions tab on GitHub
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: FXA-Tools-APK
+          path: build/app/outputs/flutter-apk/app-release.apk
+          retention-days: 30
